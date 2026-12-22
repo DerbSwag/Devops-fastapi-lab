@@ -1,19 +1,21 @@
-import os
-import logging
 import json
+import logging
+import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Annotated
+from urllib.parse import quote_plus
 
-from fastapi import FastAPI, Response, Depends
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from fastapi import Depends, FastAPI, Response
+from sqlalchemy import DateTime, String, func, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from sqlalchemy import text, String, DateTime, func
 
 
 class JSONFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         log_entry = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -38,8 +40,8 @@ DB_USER = os.getenv("DB_USER", "postgres")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "postgres")
 DB_SSLMODE = os.getenv("DB_SSLMODE", "prefer")
 
-from urllib.parse import quote_plus; DATABASE_URL = f"postgresql+asyncpg://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-import ssl as _ssl; _connect_args = {"ssl": False} if DB_SSLMODE == "disable" else {}
+DATABASE_URL = f"postgresql+asyncpg://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+_connect_args = {"ssl": False} if DB_SSLMODE == "disable" else {}
 engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=5, connect_args=_connect_args)
 async_session = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -63,7 +65,7 @@ async def lifespan(app: FastAPI):
             await conn.run_sync(Base.metadata.create_all)
         logger.info("Database tables ready")
     except Exception:
-        logger.error("Failed to connect to database", exc_info=True)
+        logger.exception("Failed to connect to database")
     yield
     logger.info("Shutting down — disposing database engine")
     await engine.dispose()
@@ -111,16 +113,16 @@ def secret_check():
 
 
 @app.post("/items", status_code=201)
-async def create_item(name: str, db: AsyncSession = Depends(get_db)):
+async def create_item(name: str, db: Annotated[AsyncSession, Depends(get_db)]):
     item = Item(name=name)
     db.add(item)
     await db.commit()
     await db.refresh(item)
-    logger.info("Item created", extra={"item_id": item.id, "name": item.name})
+    logger.info("Item created", extra={"item_id": item.id, "item_name": item.name})
     return {"id": item.id, "name": item.name, "created_at": item.created_at.isoformat()}
 
 
 @app.get("/items")
-async def list_items(db: AsyncSession = Depends(get_db)):
+async def list_items(db: Annotated[AsyncSession, Depends(get_db)]):
     result = await db.execute(text("SELECT id, name, created_at FROM items ORDER BY id"))
     return [{"id": r.id, "name": r.name, "created_at": r.created_at.isoformat()} for r in result]
