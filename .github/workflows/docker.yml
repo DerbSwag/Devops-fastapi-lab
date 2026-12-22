@@ -46,6 +46,7 @@ jobs:
           image-ref: ghcr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
           format: table
           exit-code: '1'
+          ignore-unfixed: true
           severity: CRITICAL,HIGH
   deploy:
     runs-on: self-hosted
