@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 env:
   IMAGE_NAME: derbswag/devops-api
@@ -49,6 +50,7 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
   deploy:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: self-hosted
     needs: build-and-push
 
